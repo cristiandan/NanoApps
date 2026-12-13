@@ -48,6 +48,7 @@ NanoApps ships with a broad collection of apps and games: productivity and refer
 - **[iOS](apps/ios/ios.c)**: run iOS on iPod nano.
 - **[Clock](apps/clock/clock.c)**: a modern digital clock face.
 - **[Paint](apps/paint/paint.c)**: fast finger painting with a thumbnail library of your drawings.
+- **[Ping](apps/ping/ping.c)**: measure round-trip time to the phone or the internet over Bluetooth tethering.
 - **[Remote](apps/remote/remote.c)**: a transport remote for the built-in Music player.
 - **[Screenshot](apps/screenshot/screenshot.c)**: take and browse screenshots and screen recordings directly on the device.
 - **[Sensors](apps/sensors/sensors.c)**: a toolbox of live hardware readouts (accelerometer, buttons, battery, brightness).

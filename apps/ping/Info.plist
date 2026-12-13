@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<plist version="1.0">
+<dict>
+	<key>CFBundleIdentifier</key>	<string>org.nanoapps.ping</string>
+	<key>CFBundleName</key>		<string>Ping</string>
+	<key>CFBundleExecutable</key>	<string>ping</string>
+	<key>HBAppKind</key>			<integer>1</integer>
+	<key>HBIconGlyph</key>		<string>tower-broadcast</string>
+	<key>HBIconColor</key>		<string>#0a84ff</string>
+</dict>
+</plist>
