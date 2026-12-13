@@ -98,6 +98,37 @@ NanoApps ships with a broad collection of apps and games: productivity and refer
 - **[Stress](apps/stress/stress.c)**: LVGL's stress test.
 - **[Widgets](apps/widgets/widgets.c)**: LVGL's widget gallery demo.
 
+## Bluetooth Tethering
+
+iPod nano can get online through a phone's Bluetooth tethering. **Ping** and **Browser** use it, and so can any app through the [networking API](#go-online-over-bluetooth-tethering). It works with Android phones; iPhones won't pair with the iPod.
+
+### Connect to your phone
+
+1. On the Android, turn on **Bluetooth tethering** in **Settings › Network & internet › Hotspot & tethering**. Without it, the phone will refuse the connection even after pairing.
+2. On the iPod, open **Settings › Bluetooth**, turn it on, and stay on that screen. That's when it's most likely to be visible to other devices.
+3. On the Android, go to **Connected devices › Pair new device**. Look for your iPod's name and tap it. Accept the code on both devices if asked.
+4. On the iPod, open **Settings › Tethering**. Make sure Bluetooth tethering is active.
+
+The Tethering screen shows the phone it uses (tap it to switch between paired phones) and the connection status. Once it reads **Online**, the iPod's IP address appears; tap it to test that the internet is reachable. Leave Tethering on and it reconnects on its own after a restart.
+
+If it doesn't connect:
+
+- **Phone shows "None paired"**: the iPod's own Bluetooth search lists only headphones and speakers, so start the pairing from the phone as in step 3.
+- **"Phone refused: tethering on?"**: Bluetooth tethering is off on the phone (step 1).
+- **"Phone not answering"** or **"Retrying"**: keep the phone nearby; the iPod keeps trying.
+
+### Ping
+
+**Ping** checks the connection once a second and shows the latest round-trip time, packet loss, and min/avg/max. Tap the target card to switch between the phone itself, `1.1.1.1`, `8.8.8.8`, `apple.com`, and `google.com`. If Tethering is off, the button reads **Connect** and connects to the phone chosen in Settings.
+
+Apps can't send ICMP packets, so Ping times a TCP connection to the target instead, like `tcping`. A refused connection still counts as a reply, because the host answered.
+
+### Browser
+
+**Browser** shows web pages as text, the way Lynx does: headings, paragraphs, lists, and links, without images, styles, or scripts. Tap a link to open it. Tap the address bar to type a site like `npr.org` or words to search with DuckDuckGo Lite, using the T9 keypad from Notes plus `www.`, `.com`, `.org`, and `/` keys. The start page links to sites that read well as text: NPR, CNN Lite, Hacker News, FrogNews, Wikipedia, and Wiby.
+
+It handles https (certificates are checked; if pages fail with "check the iPod's date and time", set the clock), redirects, and accented letters. A page keeps up to about 60 KB of text, shown 80 blocks at a time with **Next part** buttons; longer pages end with a note. There are no forms, so search from the address bar.
+
 ## Build and Install NanoApps Yourself
 
 On your Mac or Linux computer, open Terminal, then paste and run these commands:
@@ -198,6 +229,33 @@ if (st.phase == HB_BT_OPEN) {
 ```
 
 The link closes a few seconds after your app stops calling the API. Firmware 1.1.2 only. The firmware routines it builds on were found by [n7airpods](https://github.com/danfragoso/n7airpods); [OpenSCQ30 for iPod nano](https://github.com/KawashiroDev/openscq30-nano) (Soundcore headphones) uses it.
+
+### Go online over Bluetooth tethering
+
+Once [Tethering](#bluetooth-tethering) is on, netd (installed as `/Library/netd.hbapp`) gives apps IPv4 sockets, DNS, and TLS through [`sdk/hb_net.h`](sdk/hb_net.h). Use the non-blocking calls from your frame callback so the UI never freezes:
+
+```c
+#include "hb_net.h"
+
+const hb_net_api_t *net = hb_net();        // NULL when netd is missing
+hb_net_status_t st;
+net->get_status(&st);                      // st.state == HB_NET_UP once online
+
+// every frame, advance one step and return:
+net->resolve_nb("example.com", &ip);       // 0 = done, -HB_EAGAIN = call again
+int s = net->socket(HB_AF_INET, HB_SOCK_STREAM, 0);
+net->set_nonblocking(s, 1);
+hb_sockaddr_in_t a = hb_sockaddr(ip, 443);
+net->connect(s, &a);                       // then poll() for HB_POLLOUT
+int t = net->tls_open(s, "example.com");   // https: tls_handshake() until it returns 0
+net->tls_send(t, req, len);
+n = net->tls_recv(t, buf, sizeof buf);     // -HB_EAGAIN = nothing yet, 0 = closed
+```
+
+Sockets your app leaves open are closed when it exits; the connection itself stays up. Two examples to start from:
+
+- [`apps/ping`](apps/ping/ping.c): the smallest client. It reads the link status, starts the link, and times non-blocking TCP connects.
+- [`apps/browser`](apps/browser/browser.c): DNS, TLS, and streaming downloads in [`fetch.c`](apps/browser/fetch.c). [`bcore.c`](apps/browser/bcore.c) (URLs, HTTP, HTML to text) is plain C, so it also runs on your computer: `cc -Iapps/browser -o host_test apps/browser/tests/host_test.c apps/browser/bcore.c && ./host_test unit`, or `./host_test page saved.raw URL` on a reply saved with `curl --raw -i`.
 
 ### Run a one-off harness
 
