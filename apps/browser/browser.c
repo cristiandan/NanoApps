@@ -20,6 +20,7 @@
 #define HOME_URL        "about:home"
 #define HISTORY_MAX     16
 #define RENDER_PER_TICK 10
+#define PART_BLOCKS     80          /* blocks shown at once: LVGL apps have a widget budget */
 #define TOP_H           40
 #define STATUS_H        22
 
@@ -49,6 +50,12 @@ static char s_history[HISTORY_MAX][BR_URL_MAX];
 static int  s_hist_n;
 static int  s_loading;
 static int  s_render_next = -1;       /* next block to draw, -1 when done */
+static int  s_render_end;             /* end of the part being drawn */
+static int  s_part;                   /* first block of the part on screen */
+/* Taps on page widgets are acted on in the next frame: acting at once would
+ * delete the widget from inside its own event. */
+static char s_pending_url[BR_URL_MAX];
+static int  s_pending_part = -1;
 
 static lv_obj_t *s_content, *s_addr_lbl, *s_status, *s_action_lbl, *s_back_btn;
 static lv_obj_t *s_entry, *s_entry_ta;
@@ -86,6 +93,7 @@ static void navigate(const char *url, int push)
         br_strlcpy(s_history[s_hist_n++], s_cur, BR_URL_MAX);
     }
     br_strlcpy(s_cur, url, sizeof s_cur);
+    s_part = 0;
     clear_content();     /* the old widgets point into the page we are about to overwrite */
 
     if (is_home(url)) {
@@ -137,7 +145,7 @@ static void on_block_click(lv_event_t *e)
     /* A tap between words of a one-link paragraph still means that link. */
     if (link < 0 && !hit && nlinks == 1) link = only;
     if (link < 0) return;
-    navigate(br_link_url(&s_page, link), 1);
+    br_strlcpy(s_pending_url, br_link_url(&s_page, link), sizeof s_pending_url);
 }
 
 static void draw_block(int b)
@@ -209,10 +217,42 @@ static void draw_block(int b)
     }
 }
 
+/* Long pages are shown in parts of PART_BLOCKS blocks, with buttons to move
+ * between them, so the screen never holds more than about a hundred widgets. */
+static void on_part(lv_event_t *e)
+{
+    s_pending_part = (int)(intptr_t)lv_event_get_user_data(e);
+}
+
+static void part_button(int first, const char *text)
+{
+    static char label[48];
+    int parts = (s_page.nblocks + PART_BLOCKS - 1) / PART_BLOCKS;
+    lv_obj_t *b = lv_button_create(s_content);
+    lv_obj_t *l = lv_label_create(b);
+    char *p = br_stpcpy(label, text);
+    p = br_stpcpy(p, " (");
+    p = br_utoa(p, (uint32_t)(first / PART_BLOCKS + 1));
+    p = br_stpcpy(p, " of ");
+    p = br_utoa(p, (uint32_t)parts);
+    br_stpcpy(p, ")");
+    lv_obj_set_width(b, lv_pct(100));
+    lv_obj_set_style_bg_color(b, lv_color_hex(hb_color_surface()), 0);
+    lv_obj_set_style_shadow_width(b, 0, 0);
+    lv_label_set_text(l, label);
+    lv_obj_set_style_text_color(l, lv_color_hex(hb_color_primary()), 0);
+    lv_obj_center(l);
+    lv_obj_add_event_cb(b, on_part, LV_EVENT_CLICKED, (void *)(intptr_t)first);
+}
+
 static void start_render(void)
 {
     lv_obj_clean(s_content);
-    s_render_next = 0;
+    if (s_part >= s_page.nblocks) s_part = 0;
+    s_render_next = s_part;
+    s_render_end = s_part + PART_BLOCKS;
+    if (s_render_end > s_page.nblocks) s_render_end = s_page.nblocks;
+    if (s_part > 0) part_button(s_part - PART_BLOCKS, LV_SYMBOL_UP " Previous part");
 }
 
 static void render_step(void)
@@ -220,10 +260,13 @@ static void render_step(void)
     int end;
     if (s_render_next < 0) return;
     end = s_render_next + RENDER_PER_TICK;
-    if (end > s_page.nblocks) end = s_page.nblocks;
+    if (end > s_render_end) end = s_render_end;
     for (; s_render_next < end; s_render_next++)
         draw_block(s_render_next);
-    if (s_render_next >= s_page.nblocks) s_render_next = -1;
+    if (s_render_next >= s_render_end) {
+        if (s_render_end < s_page.nblocks) part_button(s_render_end, "Next part " LV_SYMBOL_DOWN);
+        s_render_next = -1;
+    }
 }
 
 /* ---- Bar and status --------------------------------------------------------------- */
@@ -367,6 +410,15 @@ static void build_entry(lv_obj_t *scr)
 static void on_tick(void)
 {
     uint32_t now = hb_time_uptime_ms();
+    if (s_pending_url[0]) {
+        navigate(s_pending_url, 1);
+        s_pending_url[0] = 0;
+    } else if (s_pending_part >= 0) {
+        s_part = s_pending_part;
+        s_pending_part = -1;
+        clear_content();
+        start_render();
+    }
     if (s_loading) {
         int r = fetch_step();
         if (r != FS_BUSY) {
