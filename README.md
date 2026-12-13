@@ -46,6 +46,7 @@ NanoApps ships with a broad collection of apps and games: productivity and refer
 ![Tools & Creativity apps on iPod nano](screenshots/NanoApps_Tools.png)
 
 - **[iOS](apps/ios/ios.c)**: run iOS on iPod nano.
+- **[Browser](apps/browser/browser.c)**: a text-mode web browser over Bluetooth tethering, with T9 search.
 - **[Clock](apps/clock/clock.c)**: a modern digital clock face.
 - **[Paint](apps/paint/paint.c)**: fast finger painting with a thumbnail library of your drawings.
 - **[Ping](apps/ping/ping.c)**: measure round-trip time to the phone or the internet over Bluetooth tethering.
